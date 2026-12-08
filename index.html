@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="auto" data-text="standard" data-width="standard" data-underline="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anypedia, the AI-written encyclopedia of anything</title>
+<meta name="description" content="Anypedia is an encyclopedia of anything, written by an AI model from public sources and hosted entirely on GitHub.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/anypedia.css">
+<script>
+/* Apply saved appearance settings before the first paint so the page never flashes the wrong theme. */
+(function () {
+  try {
+    var p = JSON.parse(localStorage.getItem('anypedia-prefs') || '{}');
+    var r = document.documentElement;
+    if (/^(auto|light|dark)$/.test(p.theme)) r.setAttribute('data-theme', p.theme);
+    if (/^(small|standard|large)$/.test(p.text)) r.setAttribute('data-text', p.text);
+    if (/^(standard|wide)$/.test(p.width)) r.setAttribute('data-width', p.width);
+    if (p.underline === true) r.setAttribute('data-underline', 'on');
+  } catch (e) { /* storage unavailable: defaults apply */ }
+})();
+</script>
+</head>
+<body>
+
+<a class="skip-link" href="#content">Jump to content</a>
+
+<header class="site-header" role="banner">
+  <div class="site-header-inner">
+    <button type="button" class="icon-button" id="menu-toggle" aria-expanded="false" aria-controls="column-start">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M1 3h18v2H1zm0 6h18v2H1zm0 6h18v2H1z"/></svg>
+      <span class="visually-hidden">Main menu</span>
+    </button>
+
+    <a class="site-logo" href="./" title="Visit the main page" accesskey="z">
+      <svg class="site-logo-mark" aria-hidden="true" viewBox="0 0 48 48" width="46" height="46">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="103.66 22" transform="rotate(-13.5 24 24)"/>
+        <path d="M14.6 35.2 24 12.4l9.4 22.8M18.4 27.4h11.2M12 35.2h5.4M30.6 35.2H36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M38.2 5.6v8.8M34.4 7.8l7.6 4.4M42 7.8l-7.6 4.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <span class="site-logo-text">
+        <span class="site-wordmark">Anypedia</span>
+        <span class="site-tagline">The AI-written encyclopedia of anything</span>
+      </span>
+    </a>
+
+    <form class="site-search" id="search-form" role="search" action="./" method="get">
+      <div class="search-field">
+        <label class="visually-hidden" for="search-input">Search Anypedia</label>
+        <input type="search" id="search-input" name="search" placeholder="Search Anypedia" autocomplete="off"
+               accesskey="f" title="Search Anypedia [alt-shift-f]"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions">
+        <ul id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Suggested articles" hidden></ul>
+      </div>
+      <button type="submit" class="search-button">Search</button>
+      <div id="search-status" class="visually-hidden" role="status" aria-live="polite"></div>
+    </form>
+
+    <nav class="header-tools" aria-label="Personal tools">
+      <a class="header-link" href="./?special=request">Request an article</a>
+      <button type="button" class="icon-button" id="theme-toggle" title="Switch between light and dark mode">
+        <svg class="icon-moon" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M17.4 12.6A8 8 0 0 1 7.4 2.6a8 8 0 1 0 10 10z"/></svg>
+        <svg class="icon-sun" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M10 5.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM9 0h2v3.5H9zm0 16.5h2V20H9zM0 9h3.5v2H0zm16.5 0H20v2h-3.5zM2.2 3.6l1.4-1.4 2.5 2.5-1.4 1.4zm11.7 11.7 1.4-1.4 2.5 2.5-1.4 1.4zM2.2 16.4l2.5-2.5 1.4 1.4-2.5 2.5zM13.9 4.7l2.5-2.5 1.4 1.4-2.5 2.5z"/></svg>
+        <span class="visually-hidden" id="theme-toggle-label">Switch to dark mode</span>
+      </button>
+      <button type="button" class="icon-button" id="tools-toggle" aria-expanded="false" aria-controls="column-end">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M3 4h7.2a2.5 2.5 0 0 1 4.6 0H17v2h-2.2a2.5 2.5 0 0 1-4.6 0H3zm0 9h2.2a2.5 2.5 0 0 1 4.6 0H17v2H9.8a2.5 2.5 0 0 1-4.6 0H3z"/></svg>
+        <span class="visually-hidden">Appearance and Dating Mode</span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<div class="page">
+
+  <div class="column-start" id="column-start">
+    <nav class="side-menu" id="site-nav" aria-label="Site">
+      <div class="menu-group">
+        <h2 class="menu-heading" id="menu-main">Main menu</h2>
+        <ul aria-labelledby="menu-main">
+          <li><a href="./" title="Visit the main page [alt-shift-z]">Main page</a></li>
+          <li><a href="./?special=all" title="Every article, A to Z">All articles</a></li>
+          <li><a href="./?special=recent" accesskey="r" title="Articles that were written or refreshed recently [alt-shift-r]">Recent changes</a></li>
+          <li><a href="./?special=random" accesskey="x" title="Open an article picked at random [alt-shift-x]">Random article</a></li>
+          <li><a href="./?title=Anypedia" title="What Anypedia is and how it works">About Anypedia</a></li>
+        </ul>
+      </div>
+      <div class="menu-group">
+        <h2 class="menu-heading" id="menu-contribute">Contribute</h2>
+        <ul aria-labelledby="menu-contribute">
+          <li><a href="./?special=request">Request an article</a></li>
+          <li><a href="./?special=policy">Content policy</a></li>
+          <li><a href="./?special=policy#removal">Request a correction or removal</a></li>
+          <li><a data-github="repo" href="./?special=policy">Source code on GitHub</a></li>
+        </ul>
+      </div>
+    </nav>
+
+    <nav class="toc" id="toc" aria-labelledby="toc-heading" hidden>
+      <h2 class="menu-heading" id="toc-heading">Contents</h2>
+      <ul id="toc-list"></ul>
+    </nav>
+  </div>
+
+  <main id="content" class="content" tabindex="-1">
+    <div id="dating-banner" class="dating-banner" role="status" aria-live="polite" hidden></div>
+
+    <header class="page-header">
+      <h1 id="firstHeading" class="first-heading">Anypedia</h1>
+      <div class="page-toolbar" id="page-toolbar" hidden>
+        <nav aria-label="Namespaces"><ul class="tabs" id="tabs-left"></ul></nav>
+        <nav aria-label="Views"><ul class="tabs" id="tabs-right"></ul></nav>
+      </div>
+    </header>
+
+    <div id="siteSub" class="site-sub" hidden>From Anypedia, the AI-written encyclopedia of anything</div>
+
+    <div id="bodyContent" class="body-content">
+      <p class="loading" id="loading">Loading…</p>
+      <noscript>
+        <div class="notice notice-warning"><div class="notice-text">Anypedia builds each page in your browser from its article files, so it needs JavaScript. The article files themselves are plain JSON in the <code>data/articles</code> folder of this site.</div></div>
+      </noscript>
+    </div>
+
+    <div id="catlinks" class="catlinks" hidden></div>
+  </main>
+
+  <aside class="column-end" id="column-end" aria-label="Appearance and Dating Mode">
+
+    <section class="tool-panel" aria-labelledby="dating-heading">
+      <h2 class="menu-heading" id="dating-heading">Dating Mode</h2>
+      <p class="tool-help" id="dating-help">Read any article as it stood on a date you choose. Anything that happened later is hidden.</p>
+      <div class="switch-row">
+        <button type="button" role="switch" aria-checked="false" id="dating-switch" class="switch" aria-labelledby="dating-switch-label" aria-describedby="dating-help"><span class="switch-knob" aria-hidden="true"></span></button>
+        <span id="dating-switch-label">Dating Mode <span id="dating-switch-state">off</span></span>
+      </div>
+      <div class="field">
+        <label for="dating-date">Show information up to</label>
+        <input type="date" id="dating-date" min="0001-01-01">
+      </div>
+      <div class="field" id="dating-range-field" hidden>
+        <label for="dating-range">Year <output id="dating-range-out" for="dating-range"></output></label>
+        <input type="range" id="dating-range" step="1">
+      </div>
+      <div class="field" id="dating-keys-field" hidden>
+        <label for="dating-keys">Jump to a key date</label>
+        <select id="dating-keys"></select>
+      </div>
+    </section>
+
+    <section class="tool-panel" aria-labelledby="appearance-heading">
+      <h2 class="menu-heading" id="appearance-heading">Appearance</h2>
+      <fieldset>
+        <legend>Text</legend>
+        <label><input type="radio" name="pref-text" value="small"> Small</label>
+        <label><input type="radio" name="pref-text" value="standard"> Standard</label>
+        <label><input type="radio" name="pref-text" value="large"> Large</label>
+      </fieldset>
+      <fieldset>
+        <legend>Width</legend>
+        <label><input type="radio" name="pref-width" value="standard"> Standard</label>
+        <label><input type="radio" name="pref-width" value="wide"> Wide</label>
+      </fieldset>
+      <fieldset>
+        <legend>Color</legend>
+        <label><input type="radio" name="pref-theme" value="auto"> Automatic</label>
+        <label><input type="radio" name="pref-theme" value="light"> Light</label>
+        <label><input type="radio" name="pref-theme" value="dark"> Dark</label>
+      </fieldset>
+      <fieldset>
+        <legend>Links</legend>
+        <label><input type="checkbox" id="pref-underline"> Underline links</label>
+      </fieldset>
+    </section>
+
+  </aside>
+</div>
+
+<footer class="site-footer" role="contentinfo">
+  <div class="site-footer-inner">
+    <p id="footer-lastmod" hidden></p>
+    <p>Anypedia articles are written by an AI model from the public sources listed under each article's References. They are not reviewed by a human before publication and can contain mistakes. Check the sources before relying on anything here. Anypedia is an independent project and is not affiliated with Wikipedia or the Wikimedia Foundation.</p>
+    <ul class="footer-links">
+      <li><a href="./?title=Anypedia">About Anypedia</a></li>
+      <li><a href="./?special=policy">Content policy</a></li>
+      <li><a href="./?special=policy#removal">Request a correction or removal</a></li>
+      <li><a href="./?special=request">Request an article</a></li>
+      <li><a data-github="repo" href="./?special=policy">Source code</a></li>
+    </ul>
+  </div>
+</footer>
+
+<div id="ref-tooltip" class="ref-tooltip" role="tooltip" hidden></div>
+
+<script src="assets/config.js"></script>
+<script src="assets/anypedia.js"></script>
+</body>
+</html>
