@@ -1,0 +1,79 @@
+name: Build Item Spawner
+
+# Builds the HITMAN Item Spawner mod with the Windows compiler on GitHub's
+# build machines. Only runs for the hitman-item-spawner branch; the Anypedia
+# website on main is not touched.
+
+on:
+  push:
+    branches: [ hitman-item-spawner ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ItemSpawner.dll
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the ZHMModSDK developer package (v4.2.1)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest -Uri "https://github.com/OrfeasZ/ZHMModSDK/releases/download/v4.2.1/DevPkg-ZHMModSDK.zip" -OutFile DevPkg.zip
+          $hash = (Get-FileHash DevPkg.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "d13a986b588588d6456743ba0f9746dea00b321a964b0269b98711597400e885") {
+            throw "Unexpected DevPkg checksum: $hash"
+          }
+          Expand-Archive DevPkg.zip -DestinationPath _sdk
+          git clone --depth 1 --branch v1.721.2 https://github.com/microsoft/DirectX-Headers _dxheaders
+
+      - name: Build
+        id: build
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" > nul
+          if errorlevel 1 exit /b 1
+          mkdir _out
+          cl 2>&1 | findstr /c:"Version" > _out\compiler.txt
+          cmake -S . -B _build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=cl "-DZHMMODSDK_DIR=%CD%\_sdk" "-DDIRECTX_HEADERS_DIR=%CD%\_dxheaders" > _out\build-log.txt 2>&1
+          if errorlevel 1 (type _out\build-log.txt & exit /b 1)
+          cmake --build _build >> _out\build-log.txt 2>&1
+          if errorlevel 1 (type _out\build-log.txt & exit /b 1)
+          type _out\build-log.txt
+          copy /y _build\ItemSpawner.dll _out\ItemSpawner.dll
+          dumpbin /nologo /exports _out\ItemSpawner.dll > _out\exports.txt
+          dumpbin /nologo /dependents _out\ItemSpawner.dll > _out\dependents.txt
+
+      - name: Upload the mod
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ItemSpawner
+          path: _out/*
+          if-no-files-found: warn
+
+      # Puts the result (or the error log) on a separate branch so it can be
+      # fetched with plain git.
+      - name: Publish result to the hitman-item-spawner-build branch
+        if: always()
+        shell: bash
+        run: |
+          set -e
+          mkdir -p _publish && cd _publish
+          git init -q -b hitman-item-spawner-build
+          cp -r ../_out/. . 2>/dev/null || true
+          echo "source commit: $GITHUB_SHA" > BUILD-INFO.txt
+          echo "result: ${{ steps.build.outcome }}" >> BUILD-INFO.txt
+          echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> BUILD-INFO.txt
+          if [ -f ItemSpawner.dll ]; then sha256sum ItemSpawner.dll >> BUILD-INFO.txt; fi
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Build result for $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" hitman-item-spawner-build
