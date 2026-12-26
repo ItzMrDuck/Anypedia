@@ -1,6 +1,7 @@
 // License: GPL-3.0-or-later
 #include "ItemSpawner.h"
 
+#include <chrono>
 #include <string_view>
 
 #include <IconsMaterialDesign.h>
@@ -54,6 +55,12 @@ void ItemSpawner::OnDrawMenu() {
 }
 
 void ItemSpawner::OnDrawUI(bool p_HasFocus) {
+    // A level unload that could not be handled right away (see OnClearScene).
+    if (m_ResetPending.exchange(false)) {
+        std::lock_guard s_Lock(m_Mutex);
+        ResetCatalog();
+    }
+
     if (!p_HasFocus || !m_ShowWindow) {
         return;
     }
@@ -130,6 +137,11 @@ void ItemSpawner::OnDrawUI(bool p_HasFocus) {
     else {
         Spawner::SetStatus(m_Ui, "Gave you " + std::to_string(s_Spawned) + " x " + s_SpawnName, false);
     }
+}
+
+void ItemSpawner::ResetCatalog() {
+    m_RepositoryResource = {};
+    m_Catalog.Clear();
 }
 
 void ItemSpawner::SaveFavorites() {
@@ -358,10 +370,16 @@ bool ItemSpawner::DropAtPlayer(const ZRepositoryID& p_RepositoryId) {
 
 DEFINE_PLUGIN_DETOUR(ItemSpawner, void, OnClearScene, ZEntitySceneContext* th, bool p_FullyUnloadScene) {
     // The level is being unloaded: the item list has to be read again afterwards.
-    std::lock_guard s_Lock(m_Mutex);
-
-    m_RepositoryResource = {};
-    m_Catalog.Clear();
+    // This runs on the game thread. The menu is drawn on another thread and holds
+    // the lock for well under a millisecond, so waiting briefly is normally enough.
+    // If it is not, the reset is left for the next frame instead of blocking the game.
+    if (m_Mutex.try_lock_for(std::chrono::milliseconds(100))) {
+        ResetCatalog();
+        m_Mutex.unlock();
+    }
+    else {
+        m_ResetPending = true;
+    }
 
     return HookResult<void>(HookAction::Continue());
 }

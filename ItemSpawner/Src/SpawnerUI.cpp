@@ -371,7 +371,20 @@ namespace Spawner {
         // The SDK scales its font with the screen resolution, so sizes are measured in font heights.
         const float s_Em = ImGui::GetFontSize();
 
-        ImGui::SetNextWindowSize(ImVec2(s_Em * 58.0f, s_Em * 38.0f), ImGuiCond_FirstUseEver);
+        const ImGuiViewport* s_Viewport = ImGui::GetMainViewport();
+        const ImVec2 s_Size(
+            std::min(s_Em * 58.0f, s_Viewport->WorkSize.x * 0.9f), std::min(s_Em * 38.0f, s_Viewport->WorkSize.y * 0.8f)
+        );
+
+        // First time: in the middle of the screen, a little below the SDK's bar at the top.
+        ImGui::SetNextWindowPos(
+            ImVec2(
+                s_Viewport->WorkPos.x + (s_Viewport->WorkSize.x - s_Size.x) * 0.5f,
+                s_Viewport->WorkPos.y + (s_Viewport->WorkSize.y - s_Size.y) * 0.55f
+            ),
+            ImGuiCond_FirstUseEver
+        );
+        ImGui::SetNextWindowSize(s_Size, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints(ImVec2(s_Em * 36.0f, s_Em * 20.0f), ImVec2(16384.0f, 16384.0f));
 
         if (p_Fonts.Title) ImGui::PushFont(p_Fonts.Title);

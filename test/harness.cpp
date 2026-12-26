@@ -266,7 +266,6 @@ int main(int argc, char** argv) {
     auto frame = [&](bool save, const char* name) {
         g_Probes.clear();
         ImGui::NewFrame();
-        ImGui::SetNextWindowPos(ImVec2(W * 0.5f, H * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
         Spawner::UiResult res;
         Spawner::PushTheme();
         Spawner::DrawWindow(catalog, ui, icons, fonts, &open, "Load into a mission first.", res);

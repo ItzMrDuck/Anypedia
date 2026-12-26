@@ -8,6 +8,7 @@
 // License: GPL-3.0-or-later
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -35,9 +36,15 @@ private:
     static bool GiveToPlayer(const ZRepositoryID& p_RepositoryId);
     static bool DropAtPlayer(const ZRepositoryID& p_RepositoryId);
 
+    // Forgets the item list and lets go of the repository. Call with m_Mutex held.
+    void ResetCatalog();
+
     bool m_ShowWindow = true;
 
-    std::recursive_mutex m_Mutex;
+    // Guards everything below. The game thread only ever waits a moment for it
+    // (see OnClearScene), so the game can never get stuck on this mod.
+    std::recursive_timed_mutex m_Mutex;
+    std::atomic<bool> m_ResetPending { false };
     TResourcePtr<ZTemplateEntityFactory> m_RepositoryResource;
     Spawner::Catalog m_Catalog;
     Spawner::UiState m_Ui;
