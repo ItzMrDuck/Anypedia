@@ -1,0 +1,25 @@
+
+Dump of file _out\ItemSpawner.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    ZHMModSDK.dll
+    KERNEL32.dll
+    USER32.dll
+    SHELL32.dll
+    IMM32.dll
+
+  Summary
+
+        1000 .00cfg
+        D000 .data
+        1000 .fptable
+        3000 .idata
+       49000 .pdata
+       DA000 .rdata
+        7000 .reloc
+        1000 .rsrc
+      8FD000 .text
+        1000 .tls

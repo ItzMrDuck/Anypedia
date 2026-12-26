@@ -1,0 +1,32 @@
+
+Dump of file _out\ItemSpawner.dll
+
+File Type: DLL
+
+  Section contains the following exports for ItemSpawner.dll
+
+    00000000 characteristics
+    FFFFFFFF time date stamp
+        0.00 version
+           1 ordinal base
+           3 number of functions
+           3 number of names
+
+    ordinal hint RVA      name
+
+          1    0 000124C2 CompiledSdkAbiVersion = @ILT+70845(CompiledSdkAbiVersion)
+          2    1 000039A9 CompiledSdkVersion = @ILT+10660(CompiledSdkVersion)
+          3    2 0000DE6D GetPluginInterface = @ILT+52840(GetPluginInterface)
+
+  Summary
+
+        1000 .00cfg
+        D000 .data
+        1000 .fptable
+        3000 .idata
+       49000 .pdata
+       DA000 .rdata
+        7000 .reloc
+        1000 .rsrc
+      8FD000 .text
+        1000 .tls

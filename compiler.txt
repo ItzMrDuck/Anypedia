@@ -1,0 +1,1 @@
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
