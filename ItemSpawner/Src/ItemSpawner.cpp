@@ -66,7 +66,7 @@ namespace {
 }
 
 ItemSpawner::~ItemSpawner() {
-    if (m_FrameUpdateRegistered) {
+    if (m_FrameUpdateRegistered && Globals::GameLoopManager) {
         const ZMemberDelegate<ItemSpawner, void(const SGameUpdateEvent&)> s_Delegate(
             this, &ItemSpawner::OnFrameUpdate
         );
@@ -98,6 +98,11 @@ void ItemSpawner::Init() {
 
 void ItemSpawner::OnEngineInitialized() {
     // The Fun Pistol does its work once per frame on the game thread.
+    if (!Globals::GameLoopManager) {
+        Logger::Error("[ItemSpawner] The game loop was not found, so Fun Pistol shots will have no extra effects.");
+        return;
+    }
+
     const ZMemberDelegate<ItemSpawner, void(const SGameUpdateEvent&)> s_Delegate(this, &ItemSpawner::OnFrameUpdate);
 
     Globals::GameLoopManager->RegisterFrameUpdate(s_Delegate, 1, EUpdateMode::eUpdatePlayMode);
@@ -672,7 +677,7 @@ void ItemSpawner::DoFunShot(const FunShot& p_Shot) {
     const auto s_HitmanSpatialEntity = s_LocalHitman.m_entityRef.QueryInterface<ZSpatialEntity>();
     const auto s_Camera = Functions::GetCurrentCamera->Call();
 
-    if (!s_HitmanSpatialEntity || !s_Camera || !*Globals::CollisionManager) {
+    if (!s_HitmanSpatialEntity || !s_Camera || !Globals::CollisionManager || !*Globals::CollisionManager) {
         return;
     }
 
