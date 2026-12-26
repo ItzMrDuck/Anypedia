@@ -202,7 +202,8 @@ namespace Spawner {
         }
 
         void DrawItemList(
-            Catalog& p_Catalog, UiState& p_State, const UiIcons& p_Icons, bool p_Searching, UiResult& p_Result
+            Catalog& p_Catalog, UiState& p_State, FunConfig& p_Fun, const UiIcons& p_Icons, bool p_Searching,
+            UiResult& p_Result
         ) {
             const ImGuiTableFlags s_TableFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg |
                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
@@ -252,9 +253,28 @@ namespace Spawner {
                     ImGui::TableSetColumnIndex(1);
 
                     if (ImGui::Selectable(s_Item.Name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
-                        p_Result.SpawnItem = s_Index;
-                        p_Result.Count = p_State.Count;
-                        p_Result.DropInWorld = p_State.DropInWorld;
+                        if (p_State.Pick == 1) {
+                            // Picking which gun is the Fun Pistol.
+                            p_Fun.BodyId = s_Item.Id;
+                            p_Fun.BodyName = s_Item.Name;
+                            p_Result.FunChanged = true;
+                            p_State.Pick = 0;
+                            p_State.ForceTab = 1;
+                        }
+                        else if (p_State.Pick == 2) {
+                            // Picking what the Fun Pistol fires.
+                            p_Fun.AmmoId = s_Item.Id;
+                            p_Fun.AmmoName = s_Item.Name;
+                            p_Fun.SpawnItem = true;
+                            p_Result.FunChanged = true;
+                            p_State.Pick = 0;
+                            p_State.ForceTab = 1;
+                        }
+                        else {
+                            p_Result.SpawnItem = s_Index;
+                            p_Result.Count = p_State.Count;
+                            p_Result.DropInWorld = p_State.DropInWorld;
+                        }
                     }
 
                     SPAWNER_PROBE("row:" + std::to_string(s_Row));
@@ -267,7 +287,7 @@ namespace Spawner {
                         ImGui::TextColored(
                             c_Bright, "%s  >  %s", s_Category.Name.c_str(), s_Category.Subs[s_Item.Sub].Name.c_str()
                         );
-                        ImGui::TextColored(c_Dim, "Click to spawn");
+                        ImGui::TextColored(c_Dim, "%s", p_State.Pick != 0 ? "Click to pick" : "Click to spawn");
                         ImGui::EndTooltip();
                     }
 
@@ -337,6 +357,10 @@ namespace Spawner {
         Color(ImGuiCol_TableBorderLight, 0.30f, 0.18f, 0.50f, 0.50f);
         Color(ImGuiCol_TableBorderStrong, 0.40f, 0.22f, 0.68f, 0.70f);
         Color(ImGuiCol_TextSelectedBg, 0.50f, 0.28f, 0.84f, 0.55f);
+        Color(ImGuiCol_Tab, 0.16f, 0.10f, 0.28f);
+        Color(ImGuiCol_TabHovered, 0.45f, 0.25f, 0.76f);
+        Color(ImGuiCol_TabSelected, 0.36f, 0.18f, 0.63f);
+        Color(ImGuiCol_TabSelectedOverline, 0.78f, 0.56f, 1.00f);
 
         Var(ImGuiStyleVar_WindowRounding, 8.0f);
         Var(ImGuiStyleVar_ChildRounding, 6.0f);
@@ -364,8 +388,378 @@ namespace Spawner {
         p_State.StatusUntil = ImGui::GetTime() + 6.0;
     }
 
+    namespace {
+        // Looks things up again after the item list changed: names for the saved
+        // ids, a default gun, and the dart guns for the quick buttons.
+        void RefreshFun(const Catalog& p_Catalog, UiState& p_State, FunConfig& p_Fun, UiResult& p_Result) {
+            if (p_Catalog.Empty() || p_State.FunGeneration == p_Catalog.Generation) return;
+
+            p_State.FunGeneration = p_Catalog.Generation;
+            p_State.SedativeGun = p_Catalog.FindByWords({ "kalmer", "tranquil", "sedative" }, true);
+            p_State.EmeticGun = p_Catalog.FindByWords({ "sieker", "emetic" }, true);
+
+            if (p_Fun.BodyId.empty()) {
+                // Nothing picked yet: start with an ordinary pistol.
+                int s_Default = p_Catalog.FindByWords({ "ica19", "silverballer", "pistol" }, true);
+
+                if (s_Default < 0) {
+                    for (const Category& s_Category : p_Catalog.Categories) {
+                        if (s_Category.Name == "Pistols" && !s_Category.Items.empty()) {
+                            s_Default = s_Category.Items[0];
+                        }
+                    }
+                }
+
+                if (s_Default >= 0) {
+                    p_Fun.BodyId = p_Catalog.Items[s_Default].Id;
+                    p_Fun.BodyName = p_Catalog.Items[s_Default].Name;
+                    p_Result.FunChanged = true;
+                }
+            }
+            else if (const int s_Body = p_Catalog.FindById(p_Fun.BodyId); s_Body >= 0) {
+                p_Fun.BodyName = p_Catalog.Items[s_Body].Name;
+            }
+
+            if (const int s_Ammo = p_Catalog.FindById(p_Fun.AmmoId); s_Ammo >= 0) {
+                p_Fun.AmmoName = p_Catalog.Items[s_Ammo].Name;
+            }
+        }
+
+        void StartPicking(const Catalog& p_Catalog, UiState& p_State, int p_What) {
+            p_State.Pick = p_What;
+            p_State.ForceTab = 0;
+            p_State.Search[0] = '\0';
+
+            if (p_What == 1 && FindCategory(p_Catalog, "Pistols")) {
+                // Guns are what you want here, so open the pistols.
+                p_State.View = 2;
+                p_State.ViewCategory = "Pistols";
+                p_State.ViewSub.clear();
+            }
+        }
+
+        void DrawItemsTab(
+            Catalog& p_Catalog, UiState& p_State, FunConfig& p_Fun, const UiIcons& p_Icons, float p_Em,
+            float p_FooterHeight, const char* p_EmptyMessage, UiResult& p_Result
+        ) {
+            const ImGuiStyle& s_Style = ImGui::GetStyle();
+
+            if (p_State.Pick != 0) {
+                // ---- picking something for the Fun Pistol
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(
+                    c_Gold, "%s",
+                    p_State.Pick == 1
+                        ? "Click the gun that should be your Fun Pistol."
+                        : "Click the item your Fun Pistol should fire."
+                );
+                ImGui::SameLine();
+
+                if (ImGui::Button("Cancel")) {
+                    p_State.Pick = 0;
+                    p_State.ForceTab = 1;
+                }
+
+                SPAWNER_PROBE("pick_cancel");
+            }
+
+            // ---- top row: search, amount, where to put it
+            const float s_ClearWidth = ImGui::CalcTextSize(p_Icons.Clear).x + s_Style.FramePadding.x * 2.0f;
+            const float s_AmountWidth = ImGui::GetFrameHeight() * 4.5f;
+            const float s_RightWidth = p_State.Pick != 0
+                ? 0.0f
+                : ImGui::CalcTextSize("Amount").x + s_AmountWidth +
+                ImGui::CalcTextSize("Give to me").x + ImGui::CalcTextSize("Drop at my feet").x +
+                ImGui::GetFrameHeight() * 2.0f + s_Style.ItemSpacing.x * 6.0f + s_Style.ItemInnerSpacing.x * 2.0f;
+
+            float s_SearchWidth = ImGui::GetContentRegionAvail().x - s_RightWidth - s_ClearWidth -
+                s_Style.ItemSpacing.x;
+            if (s_SearchWidth < p_Em * 9.0f) s_SearchWidth = p_Em * 9.0f;
+
+            char s_Hint[96];
+            std::snprintf(s_Hint, sizeof(s_Hint), "%s Search all items...", p_Icons.Search);
+
+            ImGui::SetNextItemWidth(s_SearchWidth);
+            ImGui::InputTextWithHint("##search", s_Hint, p_State.Search, sizeof(p_State.Search));
+            SPAWNER_PROBE("search");
+
+            ImGui::SameLine();
+
+            if (ImGui::Button(p_Icons.Clear)) {
+                p_State.Search[0] = '\0';
+            }
+
+            SPAWNER_PROBE("clear");
+
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Clear the search");
+
+            if (p_State.Pick == 0) {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Amount");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(s_AmountWidth);
+                ImGui::InputInt("##amount", &p_State.Count);
+                p_State.Count = std::clamp(p_State.Count, 1, 20);
+
+                ImGui::SameLine();
+
+                if (ImGui::RadioButton("Give to me", !p_State.DropInWorld)) p_State.DropInWorld = false;
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Puts the item straight into your inventory");
+
+                ImGui::SameLine();
+
+                if (ImGui::RadioButton("Drop at my feet", p_State.DropInWorld)) p_State.DropInWorld = true;
+                SPAWNER_PROBE("drop");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Spawns the item in the world where you stand");
+            }
+
+            ImGui::Spacing();
+
+            const float s_BodyHeight = std::max(ImGui::GetContentRegionAvail().y - p_FooterHeight, p_Em * 5.0f);
+
+            if (p_Catalog.Empty()) {
+                // ---- nothing to show yet
+                ImGui::BeginChild("##empty", ImVec2(0.0f, s_BodyHeight), ImGuiChildFlags_Borders);
+                ImGui::Spacing();
+                ImGui::TextWrapped("%s", p_EmptyMessage ? p_EmptyMessage : "No items loaded yet.");
+                ImGui::EndChild();
+                return;
+            }
+
+            RefreshShown(p_Catalog, p_State);
+
+            const bool s_Searching = std::strspn(p_State.Search, " ") != std::strlen(p_State.Search);
+            const float s_SidebarWidth = std::clamp(
+                ImGui::GetContentRegionAvail().x * 0.30f, p_Em * 12.0f, p_Em * 19.0f
+            );
+
+            // ---- left: favorites, all items, categories and sub categories
+            ImGui::BeginChild("##sidebar", ImVec2(s_SidebarWidth, s_BodyHeight), ImGuiChildFlags_Borders);
+            DrawSidebar(p_Catalog, p_State, p_Icons, s_Searching);
+            ImGui::EndChild();
+
+            ImGui::SameLine();
+
+            // ---- right: the items
+            ImGui::BeginChild("##list", ImVec2(0.0f, s_BodyHeight), ImGuiChildFlags_Borders);
+
+            // The sidebar may have changed the selection this frame.
+            RefreshShown(p_Catalog, p_State);
+
+            if (s_Searching) {
+                ImGui::TextColored(
+                    c_Bright, "Search results for \"%s\" (%d)", p_State.Search,
+                    static_cast<int>(p_State.Shown.size())
+                );
+            }
+            else if (p_State.View == 0) {
+                ImGui::TextColored(c_Gold, "%s Favorites", p_Icons.Star);
+            }
+            else if (p_State.View == 2) {
+                if (p_State.ViewSub.empty()) {
+                    ImGui::TextColored(c_Bright, "%s", p_State.ViewCategory.c_str());
+                }
+                else {
+                    ImGui::TextColored(
+                        c_Bright, "%s  >  %s", p_State.ViewCategory.c_str(), p_State.ViewSub.c_str()
+                    );
+                }
+            }
+            else {
+                ImGui::TextColored(c_Bright, "All items");
+            }
+
+            ImGui::Separator();
+
+            if (p_State.Shown.empty()) {
+                ImGui::Spacing();
+
+                if (s_Searching) {
+                    ImGui::TextColored(c_Dim, "Nothing matches. Try a shorter word.");
+                }
+                else if (p_State.View == 0) {
+                    ImGui::TextWrapped(
+                        "No favorites yet. Click the %s next to any item to keep it here.", p_Icons.StarEmpty
+                    );
+                }
+                else {
+                    ImGui::TextColored(c_Dim, "Nothing here.");
+                }
+            }
+            else {
+                DrawItemList(p_Catalog, p_State, p_Fun, p_Icons, s_Searching, p_Result);
+            }
+
+            ImGui::EndChild();
+        }
+
+        void SectionTitle(const char* p_Text) {
+            ImGui::Spacing();
+            ImGui::TextColored(c_Dim, "%s", p_Text);
+            ImGui::Separator();
+        }
+
+        void DrawFunTab(
+            const Catalog& p_Catalog, UiState& p_State, FunConfig& p_Fun, float p_Em, float p_FooterHeight,
+            UiResult& p_Result
+        ) {
+            const float s_Height = std::max(ImGui::GetContentRegionAvail().y - p_FooterHeight, p_Em * 5.0f);
+
+            ImGui::BeginChild("##fun", ImVec2(0.0f, s_Height), ImGuiChildFlags_Borders);
+
+            bool s_Changed = false;
+
+            // ---- on / off
+            s_Changed |= ImGui::Checkbox("Fun Pistol is ON", &p_Fun.Enabled);
+            SPAWNER_PROBE("fun:on");
+            ImGui::SameLine();
+            ImGui::TextColored(c_Dim, "Turn it on, hold your Fun Pistol and shoot.");
+
+            // ---- which gun it is
+            SectionTitle("YOUR FUN PISTOL");
+
+            ImGui::AlignTextToFramePadding();
+
+            if (p_Fun.BodyId.empty()) {
+                ImGui::TextColored(c_Dim, "No gun picked yet");
+            }
+            else {
+                ImGui::TextColored(c_Bright, "%s", p_Fun.BodyName.empty() ? "(picked gun)" : p_Fun.BodyName.c_str());
+            }
+
+            ImGui::SameLine();
+
+            ImGui::BeginDisabled(p_Catalog.Empty());
+
+            if (ImGui::Button("Pick a gun...")) {
+                StartPicking(p_Catalog, p_State, 1);
+            }
+
+            SPAWNER_PROBE("fun:pickbody");
+            ImGui::EndDisabled();
+
+            ImGui::SameLine();
+            ImGui::BeginDisabled(p_Fun.BodyId.empty());
+
+            if (ImGui::Button("Give it to me")) {
+                p_Result.GiveFunPistol = true;
+            }
+
+            SPAWNER_PROBE("fun:give");
+            ImGui::EndDisabled();
+
+            if (p_State.SedativeGun >= 0 || p_State.EmeticGun >= 0) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(c_Dim, "Poison darts:");
+
+                if (p_State.SedativeGun >= 0 && p_State.SedativeGun < static_cast<int>(p_Catalog.Items.size())) {
+                    ImGui::SameLine();
+
+                    if (ImGui::Button("Use the sedative dart gun")) {
+                        p_Fun.BodyId = p_Catalog.Items[p_State.SedativeGun].Id;
+                        p_Fun.BodyName = p_Catalog.Items[p_State.SedativeGun].Name;
+                        s_Changed = true;
+                    }
+
+                    SPAWNER_PROBE("fun:sedative");
+                }
+
+                if (p_State.EmeticGun >= 0 && p_State.EmeticGun < static_cast<int>(p_Catalog.Items.size())) {
+                    ImGui::SameLine();
+
+                    if (ImGui::Button("Use the emetic dart gun")) {
+                        p_Fun.BodyId = p_Catalog.Items[p_State.EmeticGun].Id;
+                        p_Fun.BodyName = p_Catalog.Items[p_State.EmeticGun].Name;
+                        s_Changed = true;
+                    }
+
+                    SPAWNER_PROBE("fun:emetic");
+                }
+            }
+
+            ImGui::PushStyleColor(ImGuiCol_Text, c_Dim);
+            ImGui::TextWrapped(
+                "The Fun Pistol keeps this gun's own bullets or darts and adds everything you tick below. "
+                "In your inventory it still shows the gun's normal name."
+            );
+            ImGui::PopStyleColor();
+
+            // ---- the person it hits
+            SectionTitle("WHEN YOU HIT SOMEONE");
+
+            s_Changed |= ImGui::Checkbox("Kill instantly", &p_Fun.Kill);
+            SPAWNER_PROBE("fun:kill");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(p_Em * 12.0f);
+            p_Fun.KillStyle = std::clamp(p_Fun.KillStyle, 0, c_KillStyleCount - 1);
+            s_Changed |= ImGui::Combo("##killstyle", &p_Fun.KillStyle, c_KillStyles, c_KillStyleCount);
+            SPAWNER_PROBE("fun:killstyle");
+
+            s_Changed |= ImGui::Checkbox("Knock down and launch", &p_Fun.Launch);
+            SPAWNER_PROBE("fun:launch");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(p_Em * 12.0f);
+            s_Changed |= ImGui::SliderFloat("##launchpower", &p_Fun.LaunchPower, 5.0f, 80.0f, "power %.0f");
+            p_Fun.LaunchPower = std::clamp(p_Fun.LaunchPower, 5.0f, 80.0f);
+
+            s_Changed |= ImGui::Checkbox("Revive (shoot a body or someone knocked out)", &p_Fun.Revive);
+            SPAWNER_PROBE("fun:revive");
+
+            // ---- the place it hits
+            SectionTitle("WHERE THE SHOT LANDS");
+
+            s_Changed |= ImGui::Checkbox("Spawn an item there:", &p_Fun.SpawnItem);
+            SPAWNER_PROBE("fun:spawn");
+            ImGui::SameLine();
+
+            if (p_Fun.AmmoId.empty()) {
+                ImGui::TextColored(c_Dim, "nothing picked");
+            }
+            else {
+                ImGui::TextColored(c_Bright, "%s", p_Fun.AmmoName.empty() ? "(picked item)" : p_Fun.AmmoName.c_str());
+            }
+
+            ImGui::SameLine();
+            ImGui::BeginDisabled(p_Catalog.Empty());
+
+            if (ImGui::Button("Pick an item...")) {
+                StartPicking(p_Catalog, p_State, 2);
+            }
+
+            SPAWNER_PROBE("fun:pickammo");
+            ImGui::EndDisabled();
+
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFrameHeight() * 4.5f);
+            s_Changed |= ImGui::InputInt("##spawncount", &p_Fun.SpawnCount);
+            p_Fun.SpawnCount = std::clamp(p_Fun.SpawnCount, 1, 5);
+
+            s_Changed |= ImGui::Checkbox("Teleport me there", &p_Fun.Teleport);
+            SPAWNER_PROBE("fun:teleport");
+
+            // ---- the gun
+            SectionTitle("THE GUN ITSELF");
+
+            s_Changed |= ImGui::Checkbox("Never needs reloading", &p_Fun.NoReload);
+            SPAWNER_PROBE("fun:noreload");
+            ImGui::SameLine();
+            s_Changed |= ImGui::Checkbox("Rapid fire", &p_Fun.RapidFire);
+            SPAWNER_PROBE("fun:rapid");
+            ImGui::SameLine();
+            s_Changed |= ImGui::Checkbox("Perfect aim", &p_Fun.PerfectAim);
+            SPAWNER_PROBE("fun:aim");
+
+            ImGui::EndChild();
+
+            if (s_Changed) {
+                p_Result.FunChanged = true;
+            }
+        }
+    }
+
     void DrawWindow(
-        Catalog& p_Catalog, UiState& p_State, const UiIcons& p_Icons, const UiFonts& p_Fonts,
+        Catalog& p_Catalog, UiState& p_State, FunConfig& p_Fun, const UiIcons& p_Icons, const UiFonts& p_Fonts,
         bool* p_Open, const char* p_EmptyMessage, UiResult& p_Result
     ) {
         // The SDK scales its font with the screen resolution, so sizes are measured in font heights.
@@ -387,143 +781,59 @@ namespace Spawner {
         ImGui::SetNextWindowSize(s_Size, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints(ImVec2(s_Em * 36.0f, s_Em * 20.0f), ImVec2(16384.0f, 16384.0f));
 
+        RefreshFun(p_Catalog, p_State, p_Fun, p_Result);
+
         if (p_Fonts.Title) ImGui::PushFont(p_Fonts.Title);
         const bool s_Visible = ImGui::Begin("ITEM SPAWNER###ItemSpawnerWindow", p_Open, ImGuiWindowFlags_NoCollapse);
         if (p_Fonts.Body) ImGui::PushFont(p_Fonts.Body);
 
         if (s_Visible) {
             const ImGuiStyle& s_Style = ImGui::GetStyle();
-
-            // ---- top row: search, amount, where to put it
-            const float s_ClearWidth = ImGui::CalcTextSize(p_Icons.Clear).x + s_Style.FramePadding.x * 2.0f;
-            const float s_AmountWidth = ImGui::GetFrameHeight() * 4.5f;
-            const float s_RightWidth = ImGui::CalcTextSize("Amount").x + s_AmountWidth +
-                ImGui::CalcTextSize("Give to me").x + ImGui::CalcTextSize("Drop at my feet").x +
-                ImGui::GetFrameHeight() * 2.0f + s_Style.ItemSpacing.x * 6.0f + s_Style.ItemInnerSpacing.x * 2.0f;
-
-            float s_SearchWidth = ImGui::GetContentRegionAvail().x - s_RightWidth - s_ClearWidth -
-                s_Style.ItemSpacing.x;
-            if (s_SearchWidth < s_Em * 9.0f) s_SearchWidth = s_Em * 9.0f;
-
-            char s_Hint[96];
-            std::snprintf(s_Hint, sizeof(s_Hint), "%s Search all items...", p_Icons.Search);
-
-            ImGui::SetNextItemWidth(s_SearchWidth);
-            ImGui::InputTextWithHint("##search", s_Hint, p_State.Search, sizeof(p_State.Search));
-            SPAWNER_PROBE("search");
-
-            ImGui::SameLine();
-
-            if (ImGui::Button(p_Icons.Clear)) {
-                p_State.Search[0] = '\0';
-            }
-
-            SPAWNER_PROBE("clear");
-
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Clear the search");
-
-            ImGui::SameLine();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Amount");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(s_AmountWidth);
-            ImGui::InputInt("##amount", &p_State.Count);
-            p_State.Count = std::clamp(p_State.Count, 1, 20);
-
-            ImGui::SameLine();
-
-            if (ImGui::RadioButton("Give to me", !p_State.DropInWorld)) p_State.DropInWorld = false;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Puts the item straight into your inventory");
-
-            ImGui::SameLine();
-
-            if (ImGui::RadioButton("Drop at my feet", p_State.DropInWorld)) p_State.DropInWorld = true;
-            SPAWNER_PROBE("drop");
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Spawns the item in the world where you stand");
-
-            ImGui::Spacing();
-
             const float s_FooterHeight = ImGui::GetTextLineHeightWithSpacing() + s_Style.ItemSpacing.y;
-            const float s_BodyHeight = std::max(ImGui::GetContentRegionAvail().y - s_FooterHeight, s_Em * 5.0f);
 
-            if (p_Catalog.Empty()) {
-                // ---- nothing to show yet
-                ImGui::BeginChild("##empty", ImVec2(0.0f, s_BodyHeight), ImGuiChildFlags_Borders);
-                ImGui::Spacing();
-                ImGui::TextWrapped("%s", p_EmptyMessage ? p_EmptyMessage : "No items loaded yet.");
-                ImGui::EndChild();
-            }
-            else {
-                RefreshShown(p_Catalog, p_State);
+            // ---- tabs
+            const int s_ForceTab = p_State.ForceTab;
+            p_State.ForceTab = -1;
 
-                const bool s_Searching = std::strspn(p_State.Search, " ") != std::strlen(p_State.Search);
-                const float s_SidebarWidth = std::clamp(
-                    ImGui::GetContentRegionAvail().x * 0.30f, s_Em * 12.0f, s_Em * 19.0f
+            if (ImGui::BeginTabBar("##tabs")) {
+                if (ImGui::BeginTabItem(
+                    "Items###tab_items", nullptr, s_ForceTab == 0 ? ImGuiTabItemFlags_SetSelected : 0
+                )) {
+                    p_State.Tab = 0;
+                    ImGui::EndTabItem();
+                }
+
+                SPAWNER_PROBE("tab:items");
+
+                char s_FunLabel[96];
+                std::snprintf(
+                    s_FunLabel, sizeof(s_FunLabel), "%s Fun Pistol%s###tab_fun", p_Icons.Fun,
+                    p_Fun.Enabled ? " (ON)" : ""
                 );
 
-                // ---- left: favorites, all items, categories and sub categories
-                ImGui::BeginChild("##sidebar", ImVec2(s_SidebarWidth, s_BodyHeight), ImGuiChildFlags_Borders);
-                DrawSidebar(p_Catalog, p_State, p_Icons, s_Searching);
-                ImGui::EndChild();
-
-                ImGui::SameLine();
-
-                // ---- right: the items
-                ImGui::BeginChild("##list", ImVec2(0.0f, s_BodyHeight), ImGuiChildFlags_Borders);
-
-                // The sidebar may have changed the selection this frame.
-                RefreshShown(p_Catalog, p_State);
-
-                if (s_Searching) {
-                    ImGui::TextColored(
-                        c_Bright, "Search results for \"%s\" (%d)", p_State.Search,
-                        static_cast<int>(p_State.Shown.size())
-                    );
-                }
-                else if (p_State.View == 0) {
-                    ImGui::TextColored(c_Gold, "%s Favorites", p_Icons.Star);
-                }
-                else if (p_State.View == 2) {
-                    if (p_State.ViewSub.empty()) {
-                        ImGui::TextColored(c_Bright, "%s", p_State.ViewCategory.c_str());
-                    }
-                    else {
-                        ImGui::TextColored(
-                            c_Bright, "%s  >  %s", p_State.ViewCategory.c_str(), p_State.ViewSub.c_str()
-                        );
-                    }
-                }
-                else {
-                    ImGui::TextColored(c_Bright, "All items");
+                if (ImGui::BeginTabItem(s_FunLabel, nullptr, s_ForceTab == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
+                    p_State.Tab = 1;
+                    ImGui::EndTabItem();
                 }
 
-                ImGui::Separator();
+                SPAWNER_PROBE("tab:fun");
 
-                if (p_State.Shown.empty()) {
-                    ImGui::Spacing();
+                ImGui::EndTabBar();
+            }
 
-                    if (s_Searching) {
-                        ImGui::TextColored(c_Dim, "Nothing matches. Try a shorter word.");
-                    }
-                    else if (p_State.View == 0) {
-                        ImGui::TextWrapped(
-                            "No favorites yet. Click the %s next to any item to keep it here.", p_Icons.StarEmpty
-                        );
-                    }
-                    else {
-                        ImGui::TextColored(c_Dim, "Nothing here.");
-                    }
-                }
-                else {
-                    DrawItemList(p_Catalog, p_State, p_Icons, s_Searching, p_Result);
-                }
-
-                ImGui::EndChild();
+            if (p_State.Tab == 1) {
+                DrawFunTab(p_Catalog, p_State, p_Fun, s_Em, s_FooterHeight, p_Result);
+            }
+            else {
+                DrawItemsTab(p_Catalog, p_State, p_Fun, p_Icons, s_Em, s_FooterHeight, p_EmptyMessage, p_Result);
             }
 
             // ---- bottom: what just happened
             if (!p_State.Status.empty() && ImGui::GetTime() < p_State.StatusUntil) {
                 ImGui::TextColored(p_State.StatusIsError ? c_Error : c_Good, "%s", p_State.Status.c_str());
+            }
+            else if (p_State.Tab == 1) {
+                ImGui::TextColored(c_Dim, "Tick as many boxes as you like. They all happen on every shot.");
             }
             else {
                 ImGui::TextColored(c_Dim, "Click an item to spawn it. Click a star to save it as a favorite.");

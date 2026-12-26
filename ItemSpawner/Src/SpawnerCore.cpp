@@ -260,6 +260,7 @@ namespace Spawner {
             s_Item.Id = s_Raw.Id;
             s_Item.Name = Trim(s_Raw.Name);
             s_Item.RawType = s_Raw.ItemType;
+            s_Item.RawIcon = s_Raw.Icon;
             s_Item.Category = s_Cat;
             s_Item.Sub = s_SubIt->second;
             s_Item.Search = ToLower(s_Item.Name) + " " + ToLower(s_SubName) + " " + ToLower(s_CategoryName) + " " +
@@ -341,6 +342,42 @@ namespace Spawner {
         }
 
         ++Generation;
+    }
+
+    int Catalog::FindById(std::string_view p_Id) const {
+        if (p_Id.empty()) return -1;
+
+        const std::string s_Wanted = ToLower(p_Id);
+
+        for (size_t i = 0; i < Items.size(); ++i) {
+            if (ToLower(Items[i].Id) == s_Wanted) return static_cast<int>(i);
+        }
+
+        return -1;
+    }
+
+    bool Catalog::IsGun(int p_Item) const {
+        if (p_Item < 0 || p_Item >= static_cast<int>(Items.size())) return false;
+
+        const std::string& s_Category = Categories[Items[p_Item].Category].Name;
+
+        return s_Category == "Pistols" || s_Category == "SMGs" || s_Category == "Shotguns" ||
+            s_Category == "Assault Rifles" || s_Category == "Sniper Rifles";
+    }
+
+    int Catalog::FindByWords(const std::vector<std::string>& p_Words, bool p_GunsOnly) const {
+        // Words are tried in order, so the first ones are the preferred matches.
+        for (const std::string& s_Word : p_Words) {
+            if (s_Word.empty()) continue;
+
+            for (size_t i = 0; i < Items.size(); ++i) {
+                if (p_GunsOnly && !IsGun(static_cast<int>(i))) continue;
+
+                if (ToLower(Items[i].Name).find(s_Word) != std::string::npos) return static_cast<int>(i);
+            }
+        }
+
+        return -1;
     }
 
     void Catalog::SetFavorite(int p_Item, bool p_Favorite) {

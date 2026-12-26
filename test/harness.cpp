@@ -133,6 +133,7 @@ static std::vector<Spawner::RawItem> FakeRepository() {
         { "questitem", "eOther_GenericPickup", "Evidence File" }, { "", "eCC_Brick", "Brick" },
         { "INVALID_CATEGORY_ICON", "eOther_GenericPickup", "Mystery Prop" }, { "", "", "Untyped Thing" },
         { "", "eItemAmmo", "Ammo Box" },
+        { "pistol", "eGun_Dart_Tranq", "Kalmer 1 - Tranquilizer" }, { "pistol", "eGun_Dart_Emetic", "Sieker 1" },
     };
 
     std::vector<Spawner::RawItem> raw;
@@ -149,7 +150,7 @@ static std::vector<Spawner::RawItem> FakeRepository() {
         );
 
         std::string name = p.name;
-        if (i >= 39) name += " Mk " + std::to_string(i / 39);
+        if (i >= 41) name += " Mk " + std::to_string(i / 41);
         if (i % 500 == 7) name = ""; // unnamed entries exist in the real data too
 
         raw.push_back({ id, name, p.type, p.icon });
@@ -254,6 +255,7 @@ int main(int argc, char** argv) {
     st.GrabMinSize = 12;
 
     Spawner::UiState ui;
+    Spawner::FunConfig fun;
     Spawner::UiIcons icons;
     icons.Star = "\xE2\x98\x85";      // black star
     icons.StarEmpty = "\xE2\x98\x86"; // white star
@@ -262,16 +264,18 @@ int main(int argc, char** argv) {
 
     Spawner::UiResult last;
     int shot = 0;
+    int funChanges = 0;
 
     auto frame = [&](bool save, const char* name) {
         g_Probes.clear();
         ImGui::NewFrame();
         Spawner::UiResult res;
         Spawner::PushTheme();
-        Spawner::DrawWindow(catalog, ui, icons, fonts, &open, "Load into a mission first.", res);
+        Spawner::DrawWindow(catalog, ui, fun, icons, fonts, &open, "Load into a mission first.", res);
         Spawner::PopTheme();
         ImGui::Render();
-        if (res.SpawnItem >= 0 || res.FavoritesChanged) last = res;
+        if (res.SpawnItem >= 0 || res.FavoritesChanged || res.GiveFunPistol) last = res;
+        if (res.FunChanged) ++funChanges;
 
         if (save) {
             Frame fb { W, H, std::vector<float>((size_t) W * H * 3) };
@@ -403,6 +407,88 @@ int main(int argc, char** argv) {
     ui.View = 2; ui.ViewCategory = "Does Not Exist"; ui.ViewSub = "Nope";
     settle(2);
     CHECK(ui.View == 1);
+
+    // ---------------- Fun Pistol tab
+    // A default gun was picked from the pistols when the items loaded.
+    CHECK(!fun.BodyId.empty());
+    CHECK(catalog.IsGun(catalog.FindById(fun.BodyId)));
+    CHECK(fun.BodyName.find("ICA19") != std::string::npos);
+    CHECK(ui.SedativeGun >= 0 && catalog.Items[ui.SedativeGun].Name.find("Kalmer") != std::string::npos);
+    CHECK(ui.EmeticGun >= 0 && catalog.Items[ui.EmeticGun].Name.find("Sieker") != std::string::npos);
+
+    click("tab:fun");
+    CHECK(ui.Tab == 1);
+    frame(true, "fun_pistol_off");
+
+    funChanges = 0;
+    click("fun:on");
+    CHECK(fun.Enabled && funChanges == 1);
+    click("fun:kill");
+    click("fun:launch");
+    click("fun:teleport");
+    click("fun:rapid");
+    click("fun:aim");
+    CHECK(fun.Kill && fun.Launch && fun.Teleport && fun.RapidFire && fun.PerfectAim && fun.NoReload && !fun.Revive);
+    CHECK(funChanges == 6);
+
+    // "Give it to me" asks the game side for the gun and changes no settings.
+    last = {};
+    funChanges = 0;
+    click("fun:give");
+    CHECK(last.GiveFunPistol && last.SpawnItem == -1 && funChanges == 0);
+
+    // Sedative dart gun quick button.
+    click("fun:sedative");
+    CHECK(fun.BodyName.find("Kalmer") != std::string::npos && funChanges == 1);
+    click("fun:emetic");
+    CHECK(fun.BodyName.find("Sieker") != std::string::npos);
+
+    // Pick what it fires: jumps to the item list, a click picks instead of spawning.
+    click("fun:pickammo");
+    CHECK(ui.Pick == 2 && ui.Tab == 0);
+    frame(true, "picking_ammo");
+    for (const char* c = "rubber duck"; *c; ++c) io.AddInputCharacter((unsigned) *c);
+    click("search");
+    for (const char* c = "rubber duck"; *c; ++c) io.AddInputCharacter((unsigned) *c);
+    settle(4);
+    last = {};
+    const int duck = ui.Shown.empty() ? -1 : ui.Shown[0];
+    CHECK(duck >= 0);
+    click("row:0");
+    CHECK(last.SpawnItem == -1);                       // nothing was spawned
+    CHECK(duck >= 0 && fun.AmmoId == catalog.Items[duck].Id && fun.SpawnItem);
+    CHECK(ui.Pick == 0 && ui.Tab == 1);                // back on the Fun Pistol tab
+    frame(true, "fun_pistol_on");
+
+    // Pick the gun: opens the pistols, cancel leaves everything as it was.
+    const std::string bodyBefore = fun.BodyId;
+    click("fun:pickbody");
+    CHECK(ui.Pick == 1 && ui.Tab == 0 && ui.ViewCategory == "Pistols" && ui.Search[0] == '\0');
+    click("pick_cancel");
+    CHECK(ui.Pick == 0 && ui.Tab == 1 && fun.BodyId == bodyBefore);
+    click("fun:pickbody");
+    const int newBody = ui.Shown[2];
+    click("row:2");
+    CHECK(fun.BodyId == catalog.Items[newBody].Id && ui.Tab == 1 && ui.Pick == 0);
+
+    // After a level change the saved ids get their names back.
+    fun.BodyName = "stale";
+    fun.AmmoName = "stale";
+    const std::vector<std::string> keep2 = catalog.FavoriteIds();
+    catalog.Clear();
+    settle(2);
+    catalog.Build(FakeRepository(), keep2);
+    settle(2);
+    CHECK(fun.BodyName == catalog.Items[catalog.FindById(fun.BodyId)].Name);
+    CHECK(fun.AmmoName.find("Rubber Duck") != std::string::npos);
+
+    // Back to the items tab: a click spawns again.
+    click("tab:items");
+    click("clear");
+    click("all");
+    last = {};
+    click("row:0");
+    CHECK(last.SpawnItem == ui.Shown[0]);
 
     // Closing the window.
     open = false;

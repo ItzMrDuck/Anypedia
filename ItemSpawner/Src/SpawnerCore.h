@@ -24,6 +24,7 @@ namespace Spawner {
         std::string Name;
         std::string Search;  // lower case text the search box matches against
         std::string RawType;
+        std::string RawIcon;
         int Category = 0;
         int Sub = 0;
         bool Favorite = false;
@@ -62,6 +63,16 @@ namespace Spawner {
 
         // All favorite ids (including ones not in the current catalog), in order.
         std::vector<std::string> FavoriteIds() const;
+
+        // Index of the item with this repository id, or -1.
+        int FindById(std::string_view p_Id) const;
+
+        // First item (by name) whose name contains one of the lower case words.
+        // With p_GunsOnly, only pistols, SMGs, shotguns and rifles are looked at. -1 if none.
+        int FindByWords(const std::vector<std::string>& p_Words, bool p_GunsOnly) const;
+
+        // True for items in the gun categories (pistols, SMGs, shotguns, rifles).
+        bool IsGun(int p_Item) const;
 
         static std::string JoinIds(const std::vector<std::string>& p_Ids);
         static std::vector<std::string> SplitIds(std::string_view p_Text);
